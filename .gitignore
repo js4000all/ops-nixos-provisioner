@@ -6,3 +6,7 @@ boot-local.nix
 # Editor temporary files
 *.swp
 *~
+
+# Python bytecode
+__pycache__/
+*.py[cod]
