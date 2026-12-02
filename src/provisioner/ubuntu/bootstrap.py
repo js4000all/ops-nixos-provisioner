@@ -1,5 +1,6 @@
 """Local bootstrap diagnostics; lifecycle orchestration comes later."""
 import argparse
+import math
 import sys
 
 from .callback import CallbackReceiver
@@ -13,7 +14,7 @@ def main(argv=None):
     demo.add_argument("hostname")
     demo.add_argument("--timeout", type=float, default=60)
     args = parser.parse_args(argv)
-    if args.timeout <= 0:
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("timeout must be positive")
     try:
         session = Session(args.hostname)
