@@ -62,121 +62,80 @@ rebaseが競合で停止した場合は競合を解消して `sudo git rebase --
 
 インストール時のcloneは `--no-single-branch` を指定するため、後からGitのブランチを切り替えられます。
 
-## Ubuntu Server ISOの取得
+## Ubuntuワーカーの構築
 
-PXE構築の準備として、Ubuntu Server 26.04.1 LTS (amd64) のISOを管理PC `c0` に保存できます。取得サービスは手動起動専用で、OS起動時・`nixos-rebuild switch` 時・定期タイマーでは実行されません。
+構築済みの管理PC `c0` からワーカー `w2` を初期構築し、Ansibleで構成管理する現行の手順です。特記がない限りc0の `user1` で実行します。1台ずつ作業し、`provision` CLIと自動Bootstrap完了判定はまだ未実装です。
 
-設定反映後に以下を実行します。
-
-```sh
-sudo systemctl start ubuntu-iso-fetch.service
-systemctl status ubuntu-iso-fetch.service
-journalctl -u ubuntu-iso-fetch.service
+```mermaid
+flowchart TD
+    A["1. ISO取得・検証"] --> B["2. PXEブート資材抽出"]
+    K["管理PCの専用SSH鍵"] --> C["3. ホスト別NoCloud seed生成"]
+    B --> D["4. PXEサーバ起動"]
+    C --> D
+    D --> E["5. ワーカーを一度だけPXEブート"]
+    E --> F["6. インストール・初回起動完了を手動確認"]
+    F --> G["7. PXEサーバ停止"]
+    G --> H["8. Ansible Playbook適用"]
 ```
 
-ISOの保存先は `/var/lib/ubuntu-images/ubuntu-26.04.1-live-server-amd64.iso` です。URLとSHA256は `provisioner/ubuntu/iso.nix` で固定し、[Ubuntu公式SHA256SUMS](https://releases.ubuntu.com/26.04.1/SHA256SUMS) と照合しています。
+**注意:** Autoinstallは対象ディスクを確認なしで消去します。対象PCの内蔵ディスクは初期化してよい1台のみとし、インストール用USBを外し、通常の起動先を内蔵ディスクにしてください。PXE待受中は他のPCにも応答し得ます。
 
-サービスを再実行すると、保存済みISOのSHA256を確認します。一致すればダウンロードを省略し、不一致または未取得の場合は再ダウンロードします。取得ファイルは検証成功後に配置します。ISOはNix StoreとGitの管理対象外です。
+1. ISO取得・検証（取得済みでSHA256が一致すれば再利用）
 
-## Ubuntu Server ISOのHTTP配信
+   ```sh
+   sudo systemctl start ubuntu-iso-fetch.service
+   ```
 
-`provisioner/ubuntu/http.nix` でnginxを有効化し、取得済みISOだけをHTTP公開します。ISO配信とNoCloudシード配信は別のNixモジュールに分離しています。ポート80はLAN内に限らず、`c0` に到達できるネットワークからアクセス可能になるため、ルーターやネットワーク境界の設定に注意してください。
+2. ISOからPXEブート資材を抽出（準備済みなら再利用）
 
-ISO取得済みの状態で設定を適用すると、既存ファイルの読み取り権限もsystemd-tmpfilesで調整します。ISO取得サービスによる新規取得・再検証時にも読み取り権限を設定します。
+   ```sh
+   sudo systemctl start ubuntu-pxe-prepare.service
+   ```
 
-```sh
-sudo nixos-rebuild dry-build --flake .#c0
-sudo nixos-rebuild switch --flake .#c0
-systemctl is-active nginx
-curl -I http://c0.local/ubuntu/ubuntu-26.04.1-live-server-amd64.iso
-curl -r 0-1023 -D - -o /dev/null http://c0.local/ubuntu/ubuntu-26.04.1-live-server-amd64.iso
-```
-
-HEAD要求は `200 OK`、範囲取得は `206 Partial Content` を想定しています。ISO未取得なら先に `sudo systemctl start ubuntu-iso-fetch.service` を実行してください。Nginxの公開対象はこのISOの正確なURLだけで、ディレクトリ一覧や他のファイルは公開しません。
-
-PXEの起動パラメータからはmDNSを前提にせず、`c0` のLAN内IPアドレスを指定します。
-
-## Ubuntu ServerのLegacy BIOS PXE起動（手動検証）
-
-対象PCはLegacy BIOSでPXE有効化済み、同一LANの既存ルーターがDHCPを担当する構成です。PixiecoreをProxyDHCP（`--dhcp-no-bind`）で起動し、既存DHCPによるIP払い出しは変更しません。
-
-ISOを先に取得し、Ubuntu Server 26.04.1 ISO内の`casper/vmlinuz`と`casper/initrd`を展開します。SHA256一致を確認してから展開し、`/var/lib/ubuntu-pxe/current/`に保存します。
-
-```sh
-sudo nixos-rebuild dry-build --flake .#c0
-sudo nixos-rebuild switch --flake .#c0
-sudo systemctl start ubuntu-pxe-prepare.service
-sudo ubuntu-autoinstall-select w2
-sudo systemctl start ubuntu-pxe.service
-systemctl status ubuntu-pxe.service
-journalctl -u ubuntu-pxe.service -f
-```
-
-Pixiecoreは**手動起動専用**です。停止する場合は `sudo systemctl stop ubuntu-pxe.service` を実行してください。OS起動時・rebuild時には自動起動しません。準備サービスも手動です。
-
-PXE起動時、Pixiecoreは対象PCへカーネルとinitrdを配布し、インストーラーにはnginxで配信するISOのURLを渡します。URLのホスト部分にはサービス開始時に`myHost.primaryEthernet`から取得したIPv4アドレスを利用するため、`c0.local`のmDNS名前解決に依存しません。サービス起動後にIPアドレスが変わった場合はPixiecoreを再起動してください。
-
-ファイアウォールでUDP 67・69・4011およびTCP 64172を許可します。Pixiecore稼働中は同一LANの他のPXEクライアントにも応答し得ます。対象PCをネットワークブートし、Ubuntu Serverインストーラーの画面まで到達することを確認してください。**Autoinstallは非対話式です。PXE起動後、対象ディスクが確認なしで消去され、OS導入後に自動再起動します。** Pixiecoreは自動停止しません。
-
-起動に失敗する場合は、まず`journalctl -u ubuntu-pxe.service`でPixiecoreの応答を確認してください。対象PC側のPXE実装との相性やLANのDHCP環境によっては追加調整が必要です。
-
-## Ubuntu Serverホスト別Autoinstall（完全無人インストール）
-
-### PXEインストール手順
-
-事前に管理PC `c0` でISOとPXE起動用ファイルを準備し、NixOS設定を適用しておきます。通常のインストール操作は次の5ステップだけです。
-
-1. **対象PC**: デフォルトの起動先が内蔵ディスクであることを確認する。
-2. **管理PC（c0）**: ホスト名を指定してPixiecoreを起動する。
+3. ホスト名を指定してAutoinstall用NoCloud seedを生成（専用SSH鍵が必要。ISO取得・資材抽出とは独立）
 
    ```sh
    sudo ubuntu-autoinstall-select w2
-   sudo systemctl start ubuntu-pxe.service
    ```
 
-3. **対象PC**: 電源を入れ、起動オプション（Boot Menu）から一度だけネットワーク起動を選ぶ。
-4. **待つ**: Autoinstallがディスクを初期化してUbuntuを導入し、自動再起動する。再起動後は内蔵ディスクから起動する。
-5. **管理PCなどから接続**: 設定したホスト名でSSH接続する。
+4. PXEサーバ（Pixiecore）を起動
 
    ```sh
-   ssh user1@w2.local
+   sudo systemctl start ubuntu-pxe.service
+   systemctl status ubuntu-pxe.service
    ```
 
-**ネットワーク起動すると、対象PCの内蔵ディスクは確認なしで消去されます。** 初回起動後にSSHが受け付けられるまでの所要時間には幅があります。現時点では完了検知・Pixiecoreの自動停止は未実装なので、作業後はc0で `sudo systemctl stop ubuntu-pxe.service` を実行します。
+5. ワーカーPCの電源を入れ、Boot Menuから今回だけLegacy BIOSのPXE起動を選択（c0でのコマンド操作なし）。Autoinstall後は内蔵ディスクから自動再起動します。
 
-### 設定と検証用コマンド
+6. 初回起動後、SSHホスト鍵を確認・信頼し、インストールと初期設定の完了を手動確認
 
+   ```sh
+   ssh w2.local 'cloud-init status --wait'
+   ssh w2.local 'python3 --version && sudo -n true'
+   ```
 
-c0でホスト名を指定してNoCloud seedを生成します。毎回NixOSをrebuildする必要はありません。PXEで同時に異なるホストを初期化する方式ではなく、**1台ずつ**作業します。
+   対象PCの画面も確認してください。SSH到達だけでは今回のインストールが完了した保証にはなりません。
 
-共通設定は英語ロケール、日本語キーボード、Asia/Tokyo、chrony（NTP）、Avahi（mDNS）、有線DHCP、`user1`（パスワードロック・パスワードなしsudo）、rootログイン禁止、SSH公開鍵認証のみです。公開鍵はリポジトリ内の `ssh/authorized_keys` を使用します。インストール済みOSのユーザーやネットワーク設定はcloud-initの初回起動時に反映されます。
+7. PXEサーバを停止
 
-**破壊的操作:** PXE対象PCにはインストール対象ディスクが1台だけあり、USBメディアは接続されていない前提です。`storage.layout.name = direct` と `interactive-sections: []` により、インストーラーはディスク選択・パーティション確認・破壊的変更確認の入力待ちをせず、対象ディスク全体を消去します。`shutdown: reboot` によりインストール完了時に自動再起動します。対象PCが必ず正しいディスクを持つことを確認してからPXE起動してください。
+   ```sh
+   sudo systemctl stop ubuntu-pxe.service
+   ```
 
-```sh
-# 変更ブランチを c0 に取り込み、構成を適用した後:
-sudo nixos-rebuild dry-build --flake .#c0
-sudo nixos-rebuild switch --flake .#c0
+   Pixiecoreは自動停止しません。再PXEによる再インストールを避けるため、必要に応じて最初のPXEブート成立後に先行停止しても構いません。失敗・中断時も停止してください。
 
-# 最初の対象PC: w2。次回は w3 などに変更するだけ。
-sudo ubuntu-autoinstall-select w2
+8. Ansibleで到達確認し、common roleを適用
 
-# NoCloud seedの配信・ホスト名・SSH鍵などを確認
-curl -fsS http://c0.local/ubuntu/autoinstall/user-data
-curl -fsS http://c0.local/ubuntu/autoinstall/meta-data
+   ```sh
+   cd /etc/nixos/worker/ubuntu/ansible
+   ansible -i 'w2.local,' all -m ansible.builtin.ping
+   ansible-playbook -i 'w2.local,' playbook.yml --diff
+   ansible-playbook -i 'w2.local,' playbook.yml --diff
+   ```
 
-sudo systemctl start ubuntu-pxe-prepare.service
-sudo systemctl restart ubuntu-pxe.service
-journalctl -u ubuntu-pxe.service -n 30
-```
+   最後の再実行で `changed=0` を確認します。現行Playbookはcommon roleのみを適用します。
 
-ホスト名には小文字英字で始まる英数字・ハイフンのみ使用できます。末尾ハイフンと64文字以上は拒否します。`ubuntu-pxe.service` はseed未生成時に起動失敗するようにしてあります。
-
-対象PCをPXE起動すると、ディスクは確認なしで初期化され、インストール後に自動再起動します。作業途中での対話入力は想定していません。インストール中は対象PCの画面や `/var/log/installer/`、c0側のnginxアクセスログで進捗を確認します。初回起動後にSSHが使える状態になればインストール結果を確認できます。
-
-初回起動後は `ssh user1@w2.local` で公開鍵ログインを確認し、`hostnamectl`、`timedatectl`、`systemctl status chrony avahi-daemon ssh`、`sudo -n true` を検証してください。パスワードログインは利用できません。
-
-自動再起動時に再度PXE起動すると、同じNoCloud seedでインストールを繰り返す危険があります。対象PCはインストール後に内蔵ディスクから起動する設定にしておくか、最初のPXEブート後にPixiecoreを手動停止してください。終了時は `sudo systemctl stop ubuntu-pxe.service` を実行します。シード配信はLAN内で参照可能なため、PXEサーバー稼働中は意図しないクライアントの起動に注意してください。
+ISO・HTTP配信・PXE・NoCloudの仕様、ログ確認、トラブルシューティングは [Ubuntuワーカー構築の補足](docs/ubuntu-provisioning-details.md) を参照してください。管理PCの初回構築は [Getting Started](docs/getting-started.md)、Ansibleの詳細は [Ansible README](worker/ubuntu/ansible/README.md) に記載しています。
 
 ## 依存バージョンの管理
 
