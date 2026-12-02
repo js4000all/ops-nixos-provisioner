@@ -22,7 +22,7 @@
 - 管理・操作用端末： `ssh/authorized_keys` に対応する**秘密鍵**を持ち、`*.local` のmDNS解決ができること
 - NixOS Minimal ISOを書き込んだ起動用USBメディア（管理PCの初回起動にのみ使用）
 
-秘密鍵はリポジトリや対象PCのインストールデータには置きません。公開鍵は [ssh/authorized_keys](../ssh/authorized_keys) から読み込みます。
+秘密鍵はリポジトリや対象PCのインストールデータには置きません。管理PCへのログインとワーカー管理用の鍵は別です。ワーカーにはc0の専用公開鍵を注入します（[Ansible README](../worker/ubuntu/ansible/README.md)）。
 
 ## 2. 管理PC c0をNixOS Minimal ISOで起動する
 
@@ -104,7 +104,7 @@ systemctl status ubuntu-pxe.service
 
 3. **対象PC側:** 電源を入れ、Boot Menuから**今回だけネットワーク起動**を選択する。
 4. **待つ:** 対象PCがPXEでインストーラーを起動し、NoCloud設定を取得して内蔵ディスク全体を消去し、Ubuntuをインストールする。作業完了後は自動再起動し、内蔵ディスクから起動する。
-5. **操作端末またはc0側:** mDNSホスト名でSSH接続する。
+5. **c0側（user1）:** SSHホスト鍵を確認・信頼し、専用鍵でmDNSホスト名にSSH接続する。
 
 ```sh
 ssh user1@w2.local
@@ -145,4 +145,4 @@ curl -fsS http://c0.local/ubuntu/autoinstall/user-data
 curl -fsS http://c0.local/ubuntu/autoinstall/meta-data
 ```
 
-対象PCのインストーラーが対話画面で止まる場合は、`/proc/cmdline` に `autoinstall ds=nocloud-net;s=http://.../ubuntu/autoinstall/` があるかを確認します。ホスト名・鍵・SSHやNTPなどの詳細設定、Gitブランチの管理は [README](../README.md) を参照してください。
+対象PCのインストーラーが対話画面で止まる場合は、`/proc/cmdline` に `autoinstall ds=nocloud-net;s=http://.../ubuntu/autoinstall/` があるかを確認します。ホスト名・鍵・SSHやNTPなどの詳細設定は [Ubuntuワーカー構築の補足](ubuntu-provisioning-details.md)、Gitブランチの管理は [README](../README.md) を参照してください。インストール後のAnsible適用は [READMEのワーカー構築フロー](../README.md#ubuntuワーカーの構築) のステップ8を参照してください。
