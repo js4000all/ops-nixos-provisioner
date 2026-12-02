@@ -1,17 +1,19 @@
 """Short-lived receiver for cloud-init phone_home form POST requests."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import BoundedSemaphore, Thread
 from urllib.parse import parse_qs
 
 from .session import NotificationState
 
 MAX_BODY = 8192
+MAX_CONNECTIONS = 8
+REQUEST_TIMEOUT = 3
 FIELDS = {"hostname", "instance_id", "pub_key_ed25519"}
 
 
 class _Handler(BaseHTTPRequestHandler):
     def setup(self):
-        self.request.settimeout(3)
+        self.request.settimeout(REQUEST_TIMEOUT)
         super().setup()
 
     def log_message(self, *args):
@@ -62,6 +64,28 @@ class _Handler(BaseHTTPRequestHandler):
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
+
+    def __init__(self, *args, **kwargs):
+        self._slots = BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        # Never create an unbounded number of request threads. A saturated
+        # receiver drops new connections; the worker can retry.
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
     def handle_error(self, request, client_address):
         # Do not dump request data or token-bearing URLs.
