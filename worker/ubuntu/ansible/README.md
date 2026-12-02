@@ -47,9 +47,23 @@ ssh -i /home/user1/.ssh/id_ed25519_provisioner -o IdentitiesOnly=yes \
 
 The append may produce duplicate entries if repeated, so check first. Once new-key login succeeds, run the Playbook; its `exclusive: true` setting removes other keys from the worker's `user1` account.
 
-The role manages the admin user, password lock, key-only SSH, passwordless sudo, Avahi, chrony, Python, and existing WoL script/systemd service. It does not manage disk or DHCP settings. The `ansible.posix` collection is needed for `authorized_key`.
+The role manages the admin user, password lock, key-only SSH, passwordless sudo, Avahi, chrony, Python, the existing WoL script/systemd service, and a systemd-logind drop-in to ignore laptop lid-close events (also harmless on desktops). It does not manage disk or DHCP settings. The `ansible.posix` collection is needed for `authorized_key`.
 
 **Backups and rotation:** The controller private key is persistent host data, not part of the Flake or Git. Back it up securely before reinstalling c0. Rotating it requires adding the replacement key to existing workers before the previous key is retired.
+
+## Laptop lid-close handling
+
+The common role installs `/etc/systemd/logind.conf.d/90-provisioner-lid.conf` with `HandleLidSwitch=ignore`, `HandleLidSwitchExternalPower=ignore`, and `HandleLidSwitchDocked=ignore`. This applies to all Ubuntu workers and affects lid-close actions only; other suspend triggers are not disabled.
+
+On the first apply or when the drop-in changes, Ansible restarts `systemd-logind.service`. This can affect active login sessions, so verify SSH connectivity after applying. Repeated runs should report `changed=0`.
+
+On the worker, verify the effective settings with:
+
+```sh
+sudo systemd-analyze cat-config systemd/logind.conf
+```
+
+For a laptop worker, close the lid and confirm that it remains SSH-reachable from c0.
 
 ## Verify
 

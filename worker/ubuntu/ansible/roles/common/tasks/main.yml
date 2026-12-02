@@ -80,3 +80,24 @@
     - avahi-daemon.service
     - chrony.service
     - enable-wol.service
+
+- name: Ensure systemd-logind drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/logind.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Prevent suspend when a laptop lid is closed
+  ansible.builtin.copy:
+    dest: /etc/systemd/logind.conf.d/90-provisioner-lid.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Login]
+      HandleLidSwitch=ignore
+      HandleLidSwitchExternalPower=ignore
+      HandleLidSwitchDocked=ignore
+  notify: Restart systemd-logind
