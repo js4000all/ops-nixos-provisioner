@@ -1,6 +1,6 @@
 # Bootstrap 開発
 
-第1の実装段階はセッション情報と cloud-init phone_home 形式の通知受信のみを扱います。通知受信は Bootstrap Ready を意味しません。SSH、Ansible、seed、PXEとの統合は後続PRです。
+第1の実装段階はセッション情報と cloud-init phone_home 形式の通知受信、第2の実装段階はSSHホスト鍵管理とBootstrap完了判定を扱います。通知受信は Bootstrap Ready を意味しません。seed、PXEとの統合は後続PRです。
 
 静的なNix定義は従来どおり provisioner/ubuntu/ に置き、Pythonは src/provisioner/ubuntu/ に分離します。bin/bootstrap.py はソースツリーの薄い起動ラッパーです。
 
@@ -40,3 +40,23 @@ curl --fail -X POST "$CALLBACK_URL" \
 - 将来の運用拡張時: 大量・長時間リクエストによる負荷試験、継続的な低速送信に対する絶対期限やレート制限、多数セッションの長期リソースリーク試験、異常なスレッド終了の障害注入を再検討する。常設サービスや複数台同時構築を導入するまでは過剰な対策を避ける。
 
 セッション識別子とトークンを知る第三者からの正しい形式の先着通知は、現在の方式では識別できない。競合テストは通知の整合性を検証するもので、送信者の真正性を証明するものではない。
+
+
+## Bootstrap完了判定（第2段階）
+
+`readiness.Verifier.verify_and_register(session, notification)` は受信した通知を入力として、一時known_hostsを作成し、期限付きで以下を確認する。
+
+1. `getent ahostsv4 HOST.local` による名前解決（c0のNSS/mDNS設定を利用）。
+2. 専用秘密鍵と通知されたEd25519ホスト公開鍵に限定した非対話SSH。
+3. `cloud-init query instance_id` によるセッション照合。
+4. `cloud-init status` が正常な `done` であること（待機コマンドではなく単発確認）。
+5. Python 3の実行、パスワードなしsudo。
+6. 既存Ansible設定ディレクトリから、同じ一時ホスト鍵を指定して権限昇格付きping。
+
+デフォルトの確認全体の期限は120秒、確認間隔は2秒、個々のコマンドの上限は15秒（残り時間で短縮）。明確な鍵不一致・セッション不一致・cloud-init異常は中断し、到達不能などは期限まで再試行する。全確認が成功してから専用の `/home/user1/.ssh/known_hosts_provisioner` を原子的に更新する。失敗時は既存鍵を保持し、一時ファイルを削除する。
+
+専用ファイルは平文の単一ホスト名とEd25519鍵の組を管理する。一般のknown_hosts（ハッシュ化、パターン、複数ホストの行等）を編集するものではない。単一セッション運用を前提とし、セッションの排他制御は第3PRの統合時に実装する。通常SSHへの専用ファイル適用、既存鍵の移行、実際のSSH/Ansible接続とcloud-init出力形式の検証も後続段階で行う。
+
+通知から得た鍵へのpinningは接続先の鍵保有を確認するが、公開HTTP seedの信頼境界を改善するものではない。通知とセッションIDを知る第三者のなりすましは防げない。
+
+テストは実ファイルと外部コマンドのモック、仮想時計を使用し、ワーカー・sudo・Ansible・SSHサーバなしで実行可能。CLIの `run` はまだ実装しない。
