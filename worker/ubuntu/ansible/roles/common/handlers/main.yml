@@ -9,3 +9,8 @@
     name: enable-wol.service
     daemon_reload: true
     state: restarted
+
+- name: Restart systemd-logind
+  ansible.builtin.systemd_service:
+    name: systemd-logind.service
+    state: restarted
