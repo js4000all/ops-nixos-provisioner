@@ -13,7 +13,7 @@ systemctl status provisioner-ssh-keygen.service
 ls -l /home/user1/.ssh/id_ed25519_provisioner*
 ```
 
-The controller installs `/etc/ssh/ssh_config.d/20-provisioner.conf` and includes it in the system-wide OpenSSH client configuration. For `w*.local` hosts, `ssh w3.local` now selects the provisioner identity automatically, with `User user1` and `IdentitiesOnly yes`. The rule also matches any other hostname beginning with `k` and ending in `.local`; it does not apply to `c0.local`. User-specific `~/.ssh/config` settings may take precedence. Verify the effective configuration with `ssh -G w3.local | grep -E '^(user|identityfile|identitiesonly) '`.
+The controller installs `/etc/ssh/ssh_config.d/20-provisioner.conf` and includes it in the system-wide OpenSSH client configuration. For `w*.local` hosts, `ssh w3.local` now selects the provisioner identity automatically, with `User user1` and `IdentitiesOnly yes`. The rule also matches any other hostname beginning with `w` and ending in `.local`; it does not apply to `c0.local`. User-specific `~/.ssh/config` settings may take precedence. Verify the effective configuration with `ssh -G w3.local | grep -E '^(user|identityfile|identitiesonly) '`.
 
 Autoinstall embeds c0's public key at `sudo ubuntu-autoinstall-select HOSTNAME` time. The Git-managed `ssh/authorized_keys` file is **not** used for worker access anymore. Controller login authentication is unchanged.
 
