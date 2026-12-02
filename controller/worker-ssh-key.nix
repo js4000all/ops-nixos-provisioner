@@ -3,7 +3,7 @@
   # The system-wide ssh_config includes this drop-in explicitly (NixOS does
   # not have to inherit distribution defaults for ssh_config.d).
   environment.etc."ssh/ssh_config.d/20-provisioner.conf".text = ''
-    Host k*.local
+    Host w*.local
       User user1
       IdentityFile /home/user1/.ssh/id_ed25519_provisioner
       IdentitiesOnly yes

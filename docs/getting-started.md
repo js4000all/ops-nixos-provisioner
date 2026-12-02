@@ -1,6 +1,6 @@
 # Getting Started — 管理PCからUbuntu対象PCを初期構築する
 
-この手順は、新しい管理PC (ホスト名は`c0`固定になっています) をNixOS Minimal ISOから構築し、その管理PCを使って対象PC **k2** にUbuntu ServerをPXE経由でインストールするまでの、人手での作業をまとめたものです。既存ルーターがDHCPを配布し、両PCが同じ有線LANに接続している前提です。
+この手順は、新しい管理PC (ホスト名は`c0`固定になっています) をNixOS Minimal ISOから構築し、その管理PCを使って対象PC **w2** にUbuntu ServerをPXE経由でインストールするまでの、人手での作業をまとめたものです。既存ルーターがDHCPを配布し、両PCが同じ有線LANに接続している前提です。
 
 > **データ消去に注意:** 管理PCの `install.sh` と対象PCのAutoinstallは、いずれもインストール先ディスクの内容を消去します。対象PCのPXE起動後は確認画面なしで初期化が始まります。
 
@@ -94,10 +94,10 @@ curl -I http://c0.local/ubuntu/ubuntu-26.04.1-live-server-amd64.iso
 ## 6. 対象PCにUbuntu Serverを無人インストールする
 
 1. **対象PC側:** デフォルトの起動順序が**内蔵ディスク優先**であることを確認する。起動時に手動選択できるLegacy BIOSのネットワークブートを有効にしておく。
-2. **c0側:** インストール先のホスト名を指定して、Pixiecoreを起動する。下記の例は対象PCのホスト名を`k2`に設定する前提ですが、任意の名前を指定できます。
+2. **c0側:** インストール先のホスト名を指定して、Pixiecoreを起動する。下記の例は対象PCのホスト名を`w2`に設定する前提ですが、任意の名前を指定できます。
 
 ```sh
-sudo ubuntu-autoinstall-select k2
+sudo ubuntu-autoinstall-select w2
 sudo systemctl start ubuntu-pxe.service
 systemctl status ubuntu-pxe.service
 ```
@@ -107,7 +107,7 @@ systemctl status ubuntu-pxe.service
 5. **操作端末またはc0側:** mDNSホスト名でSSH接続する。
 
 ```sh
-ssh user1@k2.local
+ssh user1@w2.local
 ```
 
 初回起動後はUbuntu側の初期設定や時刻同期の完了までSSH接続できない場合があります。SSH接続ができれば、以下のように確認できます。
