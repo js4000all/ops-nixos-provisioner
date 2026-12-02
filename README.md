@@ -106,7 +106,7 @@ ISOを先に取得し、Ubuntu Server 26.04.1 ISO内の`casper/vmlinuz`と`caspe
 sudo nixos-rebuild dry-build --flake .#c0
 sudo nixos-rebuild switch --flake .#c0
 sudo systemctl start ubuntu-pxe-prepare.service
-sudo ubuntu-autoinstall-select k2
+sudo ubuntu-autoinstall-select w2
 sudo systemctl start ubuntu-pxe.service
 systemctl status ubuntu-pxe.service
 journalctl -u ubuntu-pxe.service -f
@@ -130,7 +130,7 @@ PXE起動時、Pixiecoreは対象PCへカーネルとinitrdを配布し、イン
 2. **管理PC（c0）**: ホスト名を指定してPixiecoreを起動する。
 
    ```sh
-   sudo ubuntu-autoinstall-select k2
+   sudo ubuntu-autoinstall-select w2
    sudo systemctl start ubuntu-pxe.service
    ```
 
@@ -139,7 +139,7 @@ PXE起動時、Pixiecoreは対象PCへカーネルとinitrdを配布し、イン
 5. **管理PCなどから接続**: 設定したホスト名でSSH接続する。
 
    ```sh
-   ssh user1@k2.local
+   ssh user1@w2.local
    ```
 
 **ネットワーク起動すると、対象PCの内蔵ディスクは確認なしで消去されます。** 初回起動後にSSHが受け付けられるまでの所要時間には幅があります。現時点では完了検知・Pixiecoreの自動停止は未実装なので、作業後はc0で `sudo systemctl stop ubuntu-pxe.service` を実行します。
@@ -158,8 +158,8 @@ c0でホスト名を指定してNoCloud seedを生成します。毎回NixOSをr
 sudo nixos-rebuild dry-build --flake .#c0
 sudo nixos-rebuild switch --flake .#c0
 
-# 最初の対象PC: k2。次回は k3 などに変更するだけ。
-sudo ubuntu-autoinstall-select k2
+# 最初の対象PC: w2。次回は w3 などに変更するだけ。
+sudo ubuntu-autoinstall-select w2
 
 # NoCloud seedの配信・ホスト名・SSH鍵などを確認
 curl -fsS http://c0.local/ubuntu/autoinstall/user-data
@@ -174,7 +174,7 @@ journalctl -u ubuntu-pxe.service -n 30
 
 対象PCをPXE起動すると、ディスクは確認なしで初期化され、インストール後に自動再起動します。作業途中での対話入力は想定していません。インストール中は対象PCの画面や `/var/log/installer/`、c0側のnginxアクセスログで進捗を確認します。初回起動後にSSHが使える状態になればインストール結果を確認できます。
 
-初回起動後は `ssh user1@k2.local` で公開鍵ログインを確認し、`hostnamectl`、`timedatectl`、`systemctl status chrony avahi-daemon ssh`、`sudo -n true` を検証してください。パスワードログインは利用できません。
+初回起動後は `ssh user1@w2.local` で公開鍵ログインを確認し、`hostnamectl`、`timedatectl`、`systemctl status chrony avahi-daemon ssh`、`sudo -n true` を検証してください。パスワードログインは利用できません。
 
 自動再起動時に再度PXE起動すると、同じNoCloud seedでインストールを繰り返す危険があります。対象PCはインストール後に内蔵ディスクから起動する設定にしておくか、最初のPXEブート後にPixiecoreを手動停止してください。終了時は `sudo systemctl stop ubuntu-pxe.service` を実行します。シード配信はLAN内で参照可能なため、PXEサーバー稼働中は意図しないクライアントの起動に注意してください。
 

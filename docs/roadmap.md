@@ -44,7 +44,7 @@
 provision iso fetch
 provision iso verify
 provision prepare
-sudo provision start k2
+sudo provision start w2
 provision status
 sudo provision stop
 ```
