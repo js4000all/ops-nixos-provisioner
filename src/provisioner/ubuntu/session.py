@@ -2,6 +2,7 @@
 import base64
 import binascii
 import hmac
+import math
 import re
 import secrets
 import struct
@@ -35,7 +36,7 @@ def normalize_host_key(value: str) -> str:
 class Notification:
     hostname: str
     instance_id: str
-    host_key: str
+    host_key: str = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -83,8 +84,8 @@ class NotificationState:
             self._condition.notify_all()
 
     def wait(self, timeout):
-        if timeout < 0:
-            raise ValueError("timeout must be nonnegative")
+        if not math.isfinite(timeout) or timeout < 0:
+            raise ValueError("timeout must be finite and nonnegative")
         with self._condition:
             self._condition.wait_for(lambda: self._notification is not None or self._closed, timeout)
             if self._notification is not None:
